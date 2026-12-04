@@ -15,7 +15,11 @@ uses bun, nothing else to set up.
 cp .env.example .env
 ```
 
-get a TMDB API key from https://www.themoviedb.org/settings/api and add it to `.env`.
+A TMDB API key is optional. Streaming (`/api/stream/*`, `/api/proxy`) works without one;
+only the metadata routes (`/api/search`, `/api/trending`, `/api/movie/:id`, `/api/tv/:id`)
+and the p-stream sources need it. Add a key from
+https://www.themoviedb.org/settings/api to `.env` to enable those. `GET /api/health`
+reports whether a key is configured.
 
 ### run directly
 

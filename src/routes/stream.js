@@ -9,48 +9,62 @@ const router = Router();
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+// TMDB is optional: streaming works without a key, only the metadata helpers need one
+const hasTmdb = () => Boolean(process.env.TMDB_API_KEY);
+
+function sendMeta(res, run) {
+  run()
+    .then((data) => res.json(data))
+    .catch((e) => res.status(e.status ?? 502).json({ error: e.message }));
+}
+
+router.get("/health", (_req, res) => {
+  res.json({ ok: true, tmdb: hasTmdb() });
+});
+
 router.get("/sources", (_req, res) => {
   res.json({
+    tmdb: hasTmdb(),
     custom: PROVIDERS.map(({ id, name }) => ({ id, name })),
     ...listPstream(),
   });
 });
 
-router.get("/search/:type", async (req, res) => {
+router.get("/search/:type", (req, res) => {
   const { type } = req.params;
   const { query, page } = req.query;
   if (!query) return res.status(400).json({ error: "query required" });
 
-  if (type === "multi") {
-    res.json(await tmdb("/search/multi", { query, page }));
-  } else {
-    res.json(await tmdb(`/search/${type}`, { query, page }));
-  }
+  sendMeta(res, () =>
+    type === "multi"
+      ? tmdb("/search/multi", { query, page })
+      : tmdb(`/search/${type}`, { query, page }),
+  );
 });
 
-router.get("/trending/:type/:window", async (req, res) => {
+router.get("/trending/:type/:window", (req, res) => {
   const { type, window } = req.params;
-  res.json(await tmdb(`/trending/${type}/${window}`, { page: req.query.page }));
+  sendMeta(res, () => tmdb(`/trending/${type}/${window}`, { page: req.query.page }));
 });
 
-router.get("/movie/:id", async (req, res) => {
-  res.json(
-    await tmdb(`/movie/${req.params.id}`, {
+router.get("/movie/:id", (req, res) => {
+  sendMeta(res, () =>
+    tmdb(`/movie/${req.params.id}`, {
       append_to_response: "external_ids",
     }),
   );
 });
 
-router.get("/tv/:id", async (req, res) => {
-  res.json(
-    await tmdb(`/tv/${req.params.id}`, {
+router.get("/tv/:id", (req, res) => {
+  sendMeta(res, () =>
+    tmdb(`/tv/${req.params.id}`, {
       append_to_response: "external_ids",
     }),
   );
 });
 
-router.get("/tv/:id/season/:season", async (req, res) => {
-  res.json(await tmdb(`/tv/${req.params.id}/season/${req.params.season}`));
+router.get("/tv/:id/season/:season", (req, res) => {
+  sendMeta(res, () => tmdb(`/tv/${req.params.id}/season/${req.params.season}`));
 });
 
 // short-lived cache: repeat plays are instant and we hit rate-limited sites less
@@ -69,7 +83,8 @@ async function scrape(type, tmdbId, season, episode) {
     cache.set(key, { at: Date.now(), streams });
     if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
   };
-  const tasks = [...PROVIDERS, ...pstreamTasks(type)];
+  // the p-stream sources read TMDB first, so skip them entirely when no key is set
+  const tasks = [...PROVIDERS, ...(hasTmdb() ? pstreamTasks(type) : [])];
   const streams = await scrapeAll(type, tmdbId, season, episode, tasks, store);
   store(streams);
   return streams;

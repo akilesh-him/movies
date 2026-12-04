@@ -2,7 +2,12 @@ const BASE = "https://api.themoviedb.org/3";
 
 export async function tmdb(path, params = {}) {
   const key = process.env.TMDB_API_KEY;
-  if (!key) throw new Error("TMDB_API_KEY not set");
+  if (!key) {
+    const err = new Error("TMDB metadata is off: set TMDB_API_KEY to enable search, trending and details");
+    err.code = "TMDB_NOT_CONFIGURED";
+    err.status = 503;
+    throw err;
+  }
 
   const url = new URL(BASE + path);
   url.searchParams.set("api_key", key);
